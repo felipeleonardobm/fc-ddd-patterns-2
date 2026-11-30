@@ -1,3 +1,6 @@
+import CustomerAddressChangedEvent from "../event/customer-address-changed.event";
+import CustomerCreatedEvent from "../event/customer-created.event";
+import customerEventDispatcher from "../event/customer-event-dispatcher";
 import Address from "../value-object/address";
 
 export default class Customer {
@@ -7,10 +10,15 @@ export default class Customer {
   private _active: boolean = false;
   private _rewardPoints: number = 0;
 
-  constructor(id: string, name: string) {
+  constructor(id: string, name: string, restoredAddress?: Address) {
     this._id = id;
     this._name = name;
     this.validate();
+    if (restoredAddress) {
+      this._address = restoredAddress;
+    } else {
+      customerEventDispatcher.notify(new CustomerCreatedEvent({ id, name }));
+    }
   }
 
   get id(): string {
@@ -45,6 +53,11 @@ export default class Customer {
   
   changeAddress(address: Address) {
     this._address = address;
+    customerEventDispatcher.notify(new CustomerAddressChangedEvent({
+      id: this._id,
+      name: this._name,
+      address: address.toString(),
+    }));
   }
 
   isActive(): boolean {
@@ -67,6 +80,6 @@ export default class Customer {
   }
 
   set Address(address: Address) {
-    this._address = address;
+    this.changeAddress(address);
   }
 }
