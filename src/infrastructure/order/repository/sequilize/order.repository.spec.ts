@@ -80,5 +80,94 @@ describe("Order repository test", () => {
         },
       ],
     });
+
+    const found = await orderRepository.find(order.id);
+    expect(found).toStrictEqual(order);
+    expect(found.total()).toBe(20);
+
+    const otherOrder = new Order("124", customer.id, [
+      new OrderItem("2", product.name, product.price, product.id, 3),
+    ]);
+    await orderRepository.create(otherOrder);
+    const orders = await orderRepository.findAll();
+    expect(orders).toHaveLength(2);
+    expect(orders).toEqual(expect.arrayContaining([order, otherOrder]));
+  });
+
+  it("should update an existing order", async () => {
+    const customerRepository = new CustomerRepository();
+    const customer = new Customer("123", "Customer 1");
+    const address = new Address("Street 1", 1, "Zipcode 1", "City 1");
+    customer.changeAddress(address);
+    await customerRepository.create(customer);
+
+    const productRepository = new ProductRepository();
+    const product = new Product("123", "Product 1", 10);
+    await productRepository.create(product);
+
+    const orderItem = new OrderItem(
+      "1",
+      product.name,
+      product.price,
+      product.id,
+      2
+    );
+
+    const order = new Order("123", "123", [orderItem]);
+
+    const orderRepository = new OrderRepository();
+    await orderRepository.create(order);
+
+    const customer2 = new Customer("124", "Customer 2");
+    const address2 = new Address("Street 2", 2, "Zipcode 2", "City 2");
+    customer2.changeAddress(address2);
+    await customerRepository.create(customer2);
+    const orderItem2 = new OrderItem(
+      "2",
+      product.name,
+      product.price,
+      product.id,
+      3
+    );
+
+    order.replaceItems([orderItem2]);
+    order.changeCustomer(customer2.id);
+    await orderRepository.update(order);
+
+    const orderModel = await OrderModel.findOne({
+      where: { id: order.id },
+      include: ["items"],
+    });
+
+    expect(orderModel.toJSON()).toStrictEqual({
+      id: "123",
+      customer_id: "124",
+      total: order.total(),
+      items: [
+        {
+          id: orderItem2.id,
+          name: orderItem2.name,
+          price: orderItem2.price,
+          quantity: orderItem2.quantity,
+          order_id: "123",
+          product_id: "123",
+        },
+      ],
+    });
+
+    const updatedOrder = new Order(order.id, customer2.id, [orderItem2]);
+    expect(await orderRepository.find(order.id)).toStrictEqual(updatedOrder);
+
+    const invalidOrder = new Order(order.id, customer.id, [
+      new OrderItem("3", product.name, product.price, "missing-product", 1),
+    ]);
+    await expect(orderRepository.update(invalidOrder)).rejects.toThrow();
+    expect(await orderRepository.find(order.id)).toStrictEqual(updatedOrder);
+  });
+
+  it("should return an empty list and reject lookups for missing orders", async () => {
+    const orderRepository = new OrderRepository();
+    expect(await orderRepository.findAll()).toEqual([]);
+    await expect(orderRepository.find("missing")).rejects.toThrow("Order not found");
   });
 });
